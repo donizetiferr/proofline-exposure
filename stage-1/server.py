@@ -50,7 +50,7 @@ class Store:
 
     def serve(self, method, path, token, key, body, query):
         if method == "GET" and path == "/health":
-            return 200, {}
+            return 200, {"status": "ok"}
         if method == "GET" and path == "/_test/export":
             data = "[" + ",".join(self.records) + "]"
             return 200, {"events": data, "sha256": hashlib.sha256(data.encode()).hexdigest()}

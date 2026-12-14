@@ -115,6 +115,7 @@ def deadline(severity):
 class Fleet:
     def __init__(self, reset=None):
         self.day = 0
+        self._summary = None
         self.tokens = {}
         self.used = set()
         self.devices = {}
@@ -200,6 +201,8 @@ class Fleet:
         return 200, dict(exposures=rows, has_more=False)
 
     def summary(self):
+        if self._summary is not None:
+            return self._summary
         count = overdue = exploited = risk = 0
         for did, active in self.open.items():
             subtotal = 0
@@ -212,8 +215,9 @@ class Fleet:
                 exploited += flagged
                 subtotal += a["severity"] * (10 if flagged else 1) * (5 if late else 1)
             risk += subtotal * self.devices[did]["criticality"]
-        return dict(day=self.day, open_exposures=count, overdue=overdue,
-                    exploited_open=exploited, risk=risk)
+        self._summary = dict(day=self.day, open_exposures=count, overdue=overdue,
+                             exploited_open=exploited, risk=risk)
+        return self._summary
 
     def targets(self, name):
         # Sweep range endpoints once. Inside a segment every release has
@@ -381,6 +385,8 @@ class Fleet:
         result = self.change(op, ident, b)
         if result[0] < 300:
             self.day = b["day"]
+            # Even token rotation can advance the day past a deadline.
+            self._summary = None
         self.keys[caller, key] = path, b, result
         return result, True
 
