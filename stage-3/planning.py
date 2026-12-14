@@ -14,56 +14,99 @@ class Deployment:
         self.current = {p: version(p[0], v) for p, v in fleet.running[did].items()}
         self.chosen = {}
         self.available = available
-        self.options = {}
+        self.domains = None
+
+    def propagate(self, domains, queue):
+        # Each candidate needs at least one compatible neighbor in both
+        # directions. Removing an option can invalidate another package's
+        # last choice, including through a cycle or a long dependency chain.
+        while queue:
+            src, dst = queue.pop()
+            before = domains[src]
+            after = [v for v in before if any(
+                self.compatible(src, v, dst, w) for w in domains[dst])]
+            if not after:
+                return False
+            if len(after) < len(before):
+                domains[src] = after
+                queue.update((p, src) for p in self.neighbors[src] if p != dst)
+        return True
+
+    def prepare(self):
+        deps = self.fleet.dependencies
+        self.neighbors = {p: set() for p in self.current}
+        self.domains = {}
+        for p, old in self.current.items():
+            choices = [old] + [v for v in self.available[p] if v > old
+                               and deps.get((p, v), {}).keys() <= self.current.keys()]
+            self.domains[p] = choices
+            for v in choices:
+                for q in deps.get((p, v), {}):
+                    if q in self.current:
+                        self.neighbors[p].add(q)
+                        self.neighbors[q].add(p)
+
+        self.propagate(self.domains, {(p, q) for p in self.neighbors for q in self.neighbors[p]})
+
+    def compatible(self, p, v, q, w):
+        if v == self.current[p] and w == self.current[q]:
+            return True
+        deps = self.fleet.dependencies
+        forward = deps.get((p, v), {}).get(q)
+        reverse = deps.get((q, w), {}).get(p)
+        return ((forward is None or forward[0] <= w < forward[1]) and
+                (reverse is None or reverse[0] <= v < reverse[1]))
 
     def newer(self, name):
-        if name not in self.options:
-            self.options[name] = [v for v in self.available[name] if v > self.current[name]]
-        return self.options[name]
+        if self.domains is None:
+            self.prepare()
+        return self.domains[name][1:]
 
-    def conflict(self, changes, shared, budget):
-        # A violated edge touching two assigned nodes cannot be repaired.
-        # With one endpoint fixed, only the other endpoint may change.
-        forced = {}
-        for src, old in self.current.items():
-            deps = self.fleet.dependencies.get((src, changes.get(src, old)), {})
-            for dst, (lo, hi) in deps.items():
-                if src not in changes and dst not in changes:
-                    continue
-                actual = changes.get(dst, self.current.get(dst))
-                if actual is not None and lo <= actual < hi:
-                    continue
-                if actual is None or (src in changes and dst in changes):
-                    return False
-                need = dst if src in changes else src
-                if need not in forced:
-                    forced[need] = len(self.newer(need))
-                    if not forced[need]:
-                        return False
-                    if need[0] == "plain" or need not in shared:
-                        budget -= 1
-                        if budget < 0:
-                            return False
-        return min(forced, key=forced.get) if forced else True
+    def bundle(self, name, targets, used, remaining):
+        def cost(p, v):
+            return int(slot(self.did, p, v) not in used)
 
-    def bundle(self, name, targets, used, shared, remaining):
-        def search(package, choices, budget):
-            for target in choices:
-                cost = int(slot(self.did, package, target) not in used)
-                if cost > budget:
+        def search(domains, pending, budget):
+            candidates = {}
+            minimum = 0
+            for p, choices in domains.items():
+                if p in self.chosen or p in pending or self.current[p] in choices:
                     continue
-                self.chosen[package] = target
-                need = self.conflict(self.chosen, shared, budget - cost)
-                if need is True or (need is not False and
-                                    search(need, self.newer(need), budget - cost)):
-                    return True
-                del self.chosen[package]
-            return False
-
-        old = set(self.chosen)
-        if not search(name, targets, remaining):
+                feasible = [v for v in choices if cost(p, v) <= budget]
+                if not feasible:
+                    return None
+                minimum += min(cost(p, v) for v in feasible)
+                if minimum > budget:
+                    return None
+                candidates[p] = feasible
+            if not candidates:
+                return pending
+            p = min(candidates, key=lambda x: len(candidates[x]))
+            for v in sorted(candidates[p], key=lambda x: cost(p, x)):
+                branch = domains.copy()
+                branch[p] = [v]
+                if self.propagate(branch, {(q, p) for q in self.neighbors[p]}):
+                    result = search(branch, {**pending, p: v}, budget - cost(p, v))
+                    if result:
+                        return result
             return None
-        return {p: t for p, t in self.chosen.items() if p not in old}
+
+        for target in targets:
+            price = cost(name, target)
+            if price > remaining or target not in self.domains[name]:
+                continue
+            branch = self.domains.copy()
+            branch[name] = [target]
+            if not self.propagate(branch, {(q, name) for q in self.neighbors[name]}):
+                continue
+            result = search(branch, {name: target}, remaining - price)
+            if result:
+                self.chosen.update(result)
+                for p, v in result.items():
+                    self.domains[p] = [v]
+                self.propagate(self.domains, {(q, p) for p in result for q in self.neighbors[p]})
+                return result
+        return None
 
 
 def constrained_plan(fleet, day, slots):
@@ -85,11 +128,12 @@ def constrained_plan(fleet, day, slots):
             before = fleet.matches(name, old)
             if not before:
                 continue
-            key = name, deployment.current[name]
+            newer = deployment.newer(name)
+            key = name, deployment.current[name], tuple(newer)
             if key not in fixes:
                 # Favor versions introducing little risk, then the newest.
                 options = []
-                for v in deployment.newer(name):
+                for v in newer:
                     after = fleet.matches(name, fleet.releases[name][v])
                     if before - after:
                         cost = sum(fleet.advisories[i]["severity"] *
@@ -106,7 +150,6 @@ def constrained_plan(fleet, day, slots):
                 ranked.append((-score * device["criticality"], did, name, fixes[key]))
     ranked.sort()
     used = set()
-    shared = set()
     result = []
     # A later assignment can make a previously unaffordable bundle fit
     # because a non-plain target on another deployment shares a slot.
@@ -119,13 +162,12 @@ def constrained_plan(fleet, day, slots):
                 continue
             if len(used) == slots and name[0] == "plain":
                 continue
-            bundle = deployment.bundle(name, targets, used, shared, slots - len(used))
+            bundle = deployment.bundle(name, targets, used, slots - len(used))
             if bundle is None:
                 pending.append((priority, did, name, targets))
                 continue
             for package, target in bundle.items():
                 used.add(slot(did, package, target))
-                shared.add(package)
                 result.append(dict(deployment_id=did, ecosystem=package[0], package=package[1],
                                    version=fleet.releases[package][target]))
         if len(result) == size:
