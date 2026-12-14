@@ -1,0 +1,15 @@
+{
+  "workspace": ".",
+  "sessions": 3,
+  "models": {
+    "gpt-6.3-astra": {
+      "input": 543652,
+      "cache_write": 0,
+      "cache_read": 42085544,
+      "output": 88388,
+      "first": "2026-12-14T20:31:03.673Z",
+      "last": "2026-12-14T21:04:39.530Z",
+      "sessions": 3
+    }
+  }
+}
