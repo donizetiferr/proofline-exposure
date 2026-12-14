@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exposure · Fleet operations</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{color:#152f39;background:#f3f6f5;font:15px/1.5 system-ui,sans-serif;--line:#dce5e4;--green:#006e60;--muted:#526971}
+body,h1,h2,p{margin:0}
+header{background:#102e39;color:white}
+nav,main{max-width:1180px;margin:auto;padding:0 4vw}
+nav,.heading,form,.toolbar,.brand,.controls{display:flex;align-items:center;gap:12px}
+nav,.heading,.toolbar{justify-content:space-between}
+nav{height:68px}
+.brand{font-size:21px;font-weight:700;letter-spacing:-.7px}
+nav small,.eyebrow,dt,th{font-size:11px;letter-spacing:1.3px;font-weight:700;text-transform:uppercase}
+nav small{color:#bdd8dc}
+main{padding-top:40px;padding-bottom:60px}
+.eyebrow{color:var(--green)}
+h1{font-size:clamp(28px,4vw,36px);letter-spacing:-1.3px}
+h2{font-size:20px;letter-spacing:-.5px}
+button,input,select{font:inherit;font-size:14px;border:1px solid #b5c7c9;border-radius:8px;padding:10px 14px;background:white;color:inherit;min-height:44px;min-width:0}
+button,select{cursor:pointer}button:disabled{opacity:.55;cursor:default}
+button{font-weight:650}
+button:hover{background:#eef6f4}
+.primary{color:white;background:var(--green);border-color:var(--green)}
+.primary:hover{background:#005245}
+:focus-visible{outline:3px solid #37a8c6;outline-offset:3px}
+form{margin:22px 0;background:white;border:1px solid var(--line);border-radius:14px;padding:16px 20px;flex-wrap:wrap}
+label{font-weight:600;font-size:14px}
+input{flex:1}
+.panel,dl{background:white;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.center{text-align:center;padding:clamp(36px,8vw,95px) 20px}
+.center p,.toolbar p,#message{color:var(--muted);font-size:14px;margin-top:5px}
+.center svg{margin-bottom:20px}
+#error{background:#fff1ed;color:#9e342b;padding:16px;border:1px solid #f3c9c1;border-radius:10px}
+dl{display:grid;grid-template-columns:repeat(5,1fr);margin:0 0 24px}
+dl div{padding:22px 20px;border-right:1px solid var(--line)}
+dt,th{color:var(--muted)}
+dd{margin:5px 0 0;font:650 clamp(25px,3vw,34px)/1.2 system-ui;letter-spacing:-1px;overflow-wrap:anywhere}
+dl div:last-child{background:#123e46;color:white;border:0}
+dl div:last-child dt{color:#97e6d6}
+dl div:nth-child(3) dd{color:#a95903}
+dl div:nth-child(4) dd{color:#a2313f}
+.toolbar{padding:22px}
+table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left}
+th,td{padding:14px 12px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+th{background:#f7faf9}
+td{font:14px/1.5 ui-monospace,monospace}
+td:first-child,th:first-child{padding-left:22px}
+td:first-child{font-weight:bold}
+th:nth-child(3){width:21%}
+th:nth-child(5){width:10%}
+tr:hover td{background:#f8fbfb}
+.badge{font:600 13px system-ui;display:inline-block;padding:4px 10px;border-radius:20px;color:#076455;background:#dff5ee}
+.exploited{color:#9e2440;background:#ffe5ec}
+.overdue{color:#904900;background:#fff0d6}
+#message{margin:12px 0}
+@media(max-width:850px){
+dl{grid-template-columns:repeat(2,1fr)}
+dl div{border-bottom:1px solid var(--line);padding:14px}
+dl div:last-child{grid-column:span 2}
+thead{display:none}
+table,tbody{display:block}
+tr{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);padding:15px;gap:10px}
+td,td:first-child{display:block;border:none;padding:0;min-width:0}
+td:before{content:attr(data-label);display:block;font:600 12px system-ui;color:var(--muted);margin-bottom:4px}
+}
+@media(max-width:600px){
+main{padding-top:24px}
+form,.toolbar{padding:15px;gap:10px}
+form label,input{flex-basis:100%}
+button{flex:1}
+.toolbar{align-items:stretch;flex-direction:column}
+.controls{justify-content:space-between}
+nav small{font-size:10px}
+}
+</style>
+<header><nav><div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#62e2be" stroke-width="2.5" aria-hidden="true"><path d="M3 9 16 2l13 7-13 7zM3 16l13 7 13-7M3 23l13 7 13-7"/></svg>Exposure</div><small>Operations</small></nav></header>
+<main>
+<div class="eyebrow">Security operations</div><h1>Fleet overview</h1>
+<form id="access">
+<label for="token">Ops token</label>
+<input type="password" id="token" autocomplete="off" placeholder="Enter your operations token" data-testid="dashboard-token">
+<button class="primary" data-testid="dashboard-open">Open fleet</button>
+<button type="button" id="refresh" disabled data-testid="dashboard-refresh">Refresh</button>
+</form>
+<p id="error" data-testid="dashboard-error" role="alert" hidden></p>
+<div id="intro" class="panel center">
+<svg viewBox="0 0 160 112" width="160" fill="none" stroke="#9ccdc4" aria-hidden="true">
+<circle cx="80" cy="56" r="52" fill="#f3fbf9"/><circle cx="80" cy="56" r="37"/><circle cx="80" cy="56" r="21"/>
+<path d="M20 56h120M80 0v112" stroke-dasharray="3 4"/>
+<path d="M80 56V4a52 52 0 0 1 43 23z" fill="#bbece0" stroke="none"/>
+<path d="M80 56l43-29" stroke="#027c68" stroke-width="2"/>
+<g fill="#007562" stroke="white" stroke-width="2"><circle cx="58" cy="35" r="5"/><circle cx="92" cy="76" r="5"/><circle cx="109" cy="36" r="6"/></g></svg>
+<h2>Connect to your fleet</h2><p>Enter an ops token to see current risks and patch deadlines.</p>
+</div>
+<p role="status" id="message"></p>
+<section id="fleet" hidden>
+<dl>
+<div><dt>Day</dt><dd data-testid="summary-day"></dd></div>
+<div><dt>Open exposures</dt><dd data-testid="summary-open-exposures"></dd></div>
+<div><dt>Overdue</dt><dd data-testid="summary-overdue"></dd></div>
+<div><dt>Exploited</dt><dd data-testid="summary-exploited-open"></dd></div>
+<div><dt>Fleet risk</dt><dd data-testid="summary-risk"></dd></div>
+</dl>
+<div class="panel">
+<div class="toolbar"><div><h2>Open exposures</h2><p id="count"></p></div>
+<div class="controls"><label for="eco">Ecosystem</label>
+<select id="eco" data-testid="exposures-ecosystem">
+<option value="">All ecosystems</option><option>plain</option><option>wren</option><option>heron</option><option>crane</option>
+</select></div></div>
+<table aria-label="Open exposures">
+<thead><tr><th>Deployment</th><th>Advisory</th><th>Package</th><th>Version</th><th>Fix by</th><th>State</th></tr></thead>
+<tbody id="rows" data-testid="exposures"></tbody></table>
+<div id="empty" class="center" hidden><h2>No open exposures</h2><p>No advisories currently match this selection.</p></div>
+</div>
+</section>
+</main>
+<script>
+const el = id => document.getElementById(id)
+let request = 0
+function clearFleet(){
+  el("refresh").disabled = true
+  el('fleet').hidden = true
+  el('rows').replaceChildren()
+  document.querySelectorAll('dd').forEach(node => node.textContent = '')
+}
+function row(item){
+  const tr = document.createElement('tr')
+  const id = 'exposure-' + item.deployment_id + '/' + item.advisory_id
+  tr.dataset.testid = id
+  function cell(label, text, suffix){
+    const td = tr.insertCell()
+    td.dataset.label = label
+    if (suffix) td.dataset.testid = id + '-' + suffix
+    td.textContent = text
+    return td
+  }
+  cell('Deployment', item.deployment_id)
+  cell('Advisory', item.advisory_id)
+  cell('Package', item.ecosystem + ' ' + item.package, 'package')
+  cell('Version', item.version, 'version')
+  cell('Fix by day', item.fix_by, 'due')
+  const badge = document.createElement('span')
+  badge.textContent = item.exploited ? 'exploited' : item.overdue ? 'overdue' : 'open'
+  badge.className = 'badge ' + badge.textContent
+  cell('State', '', 'state').append(badge)
+  return tr
+}
+async function load(){
+  const mine = ++request
+  const headers = {Authorization:'Bearer ' + el('token').value}
+  const choice = el('eco').value
+  el('error').hidden = el('intro').hidden = true
+  el('message').textContent = 'Reading fleet…'
+  async function get(url){
+    const res = await fetch(url,{headers, cache:'no-store'})
+    if (!res.ok) throw Error(res.status)
+    return res.json()
+  }
+  try {
+    const [summary, page] = await Promise.all([get('/summary'),
+      get('/exposures?limit=50' + (choice ? '&ecosystem=' + choice : ''))])
+    if (mine !== request) return
+    for (const [key,value] of Object.entries(summary)){
+      const node = document.querySelector('[data-testid="summary-' + key.replaceAll('_','-') + '"]')
+      if (node) node.textContent = value
+    }
+    el('rows').replaceChildren(...page.exposures.map(row))
+    el('empty').hidden = !!page.exposures.length
+    el('count').textContent = page.has_more ? 'First 50 matches' : page.exposures.length + ' shown'
+    el('fleet').hidden = false
+    el("refresh").disabled = false
+  } catch (e) {
+    if (mine !== request) return
+    clearFleet()
+    el('error').textContent = ['401','403'].includes(e.message) ?
+      'Access denied. Enter a valid ops token.' : 'Unable to read the fleet. Try refreshing.'
+    el('error').hidden = false
+  } finally {
+    if (mine === request) el('message').textContent = ''
+  }
+}
+el('token').oninput = () => {
+  ++request
+  clearFleet()
+  el('error').hidden = true
+  el('intro').hidden = false
+  el('message').textContent = ''
+}
+el('access').onsubmit = event => {event.preventDefault(); load()}
+el('refresh').onclick = el('eco').onchange = load
+</script>
+</html>
